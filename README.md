@@ -1,118 +1,51 @@
-# dream-arts
-#!/usr/bin/env python3
-"""最長片道きっぷの旅
+# 最長片道きっぷの旅
 
-標準入力から「始点ID, 終点ID, 距離」の行を読み取り、
-同じ点を2回通らない最長経路の点IDを1行ずつ出力する。
+鉄道路線網（駅＝点、路線＝辺）において、同じ点を2回通らずに
+移動できる最長距離の経路を求めるプログラムです。
 
-路線は無向（両方向に移動可能）として扱う。
-最長単純経路は一般に全探索が必要な問題なので、
-深さ優先探索＋枝刈り（上限評価）で解く。
-"""
+## 実行方法
 
-import sys
-from collections import defaultdict
+```bash
+python3 main.py < input.txt
+```
 
-sys.setrecursionlimit(1000000)
+入力は標準入力から、1行に1本の路線を
+`始点のID, 終点のID, 距離` の形式で与えます。
 
+入力例:
 
-def solve() -> None:
-    # ---- 入力の読み取り ----
-    # 同じ点の組に複数の辺がある場合は、最も長い辺だけを残す
-    edge = {}
-    nodes = set()
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        parts = [p.strip() for p in line.split(",")]
-        if len(parts) != 3:
-            continue
-        u, v = int(parts[0]), int(parts[1])
-        w = float(parts[2])
-        nodes.add(u)
-        nodes.add(v)
-        if u == v:
-            continue  # 自己ループは同じ点を2回通ることになるので使えない
-        key = (u, v) if u < v else (v, u)
-        if key not in edge or w > edge[key]:
-            edge[key] = w
+```
+1, 2, 8.54
+2, 3, 3.11
+3, 1, 2.19
+3, 4, 4
+4, 1, 1.4
+```
 
-    if not nodes:
-        return
+出力例（最長経路の点IDを1行ずつ）:
 
-    # ---- 隣接リスト（距離の大きい順に並べて、良い経路を早く見つける） ----
-    adj = defaultdict(list)
-    for (u, v), w in edge.items():
-        adj[u].append((v, w))
-        adj[v].append((u, w))
-    for u in adj:
-        adj[u].sort(key=lambda x: -x[1])
+```
+1
+2
+3
+4
+```
 
-    # 各点について、接続する辺の最大距離。
-    # 未訪問の点は高々1本の辺で経路に入るので、
-    # 「現在の距離 + 未訪問点の最大辺の合計」は到達可能な距離の上限になる。
-    max_edge = {u: (adj[u][0][1] if adj[u] else 0.0) for u in nodes}
-    total_max = sum(max_edge.values())
+## 解法
 
-    best_dist = -1.0
-    best_path = []
+最長単純経路問題は効率のよい解法が知られていないため、
+全探索を枝刈りで高速化しています。
 
-    # ---- 貪欲法で初期の最良解を作る（枝刈りを効かせるため） ----
-    for start in nodes:
-        path = [start]
-        visited = {start}
-        dist = 0.0
-        cur = start
-        while True:
-            nxt = None
-            for v, w in adj[cur]:
-                if v not in visited:
-                    nxt = (v, w)
-                    break
-            if nxt is None:
-                break
-            v, w = nxt
-            visited.add(v)
-            path.append(v)
-            dist += w
-            cur = v
-        if dist > best_dist:
-            best_dist = dist
-            best_path = list(path)
+- 全ての点を始点として深さ優先探索（DFS）で経路を伸ばし、
+  訪問済みの点には入らない
+- 枝刈り: 未訪問の点は高々1本の辺で経路に入るため、
+  「現在の距離 + 未訪問点それぞれに接続する最大辺の合計」が
+  到達可能な距離の上限になる。これが現在の最良以下なら打ち切る
+- 隣接リストを距離の大きい順に並べ、最初に貪欲法で良い経路を
+  確保しておくことで、枝刈りが効きやすくなる
+- 同じ点の組に複数の辺がある場合は最も長い辺だけを残し、
+  自己ループは使用できないため除外する
 
-    # ---- 深さ優先探索＋枝刈り ----
-    visited = set()
-    path = []
+## 動作環境
 
-    def dfs(cur: int, dist: float, remaining_max: float) -> None:
-        nonlocal best_dist, best_path
-        if dist > best_dist:
-            best_dist = dist
-            best_path = list(path)
-        # 上限が現在の最良以下なら、これ以上伸ばしても勝てない
-        if dist + remaining_max <= best_dist:
-            return
-        for v, w in adj[cur]:
-            if v not in visited:
-                visited.add(v)
-                path.append(v)
-                dfs(v, dist + w, remaining_max - max_edge[v])
-                path.pop()
-                visited.remove(v)
-
-    for start in nodes:
-        visited.add(start)
-        path.append(start)
-        dfs(start, 0.0, total_max - max_edge[start])
-        path.pop()
-        visited.remove(start)
-
-    # ---- 出力（CRLF区切り） ----
-    sys.stdout.write("\r\n".join(str(u) for u in best_path))
-    if best_path:
-        sys.stdout.write("\r\n")
-
-
-if __name__ == "__main__":
-    solve()
+- Python 3（標準ライブラリのみ）
